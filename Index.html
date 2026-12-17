@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
+    <meta name="theme-color" content="#111827">
+    <title>ChatApp - র‍্যান্ডম চ্যাট</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        * { -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0; padding: 0;
+            overflow: hidden;
+            position: fixed;
+            width: 100%; height: 100%;
+            touch-action: pan-x pan-y;
+        }
+        @media (max-width: 768px) {
+            html, body {
+                height: 100% !important; width: 100% !important;
+                position: fixed !important; overflow: hidden !important;
+            }
+            input, textarea, select { font-size: 16px !important; }
+            input[type="text"], input[type="email"], input[type="password"], textarea {
+                transform: scale(1); font-size: 16px !important;
+            }
+            button, [role="button"] { min-height: 44px; min-width: 44px; }
+        }
+        .chat-bubble { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .typing-indicator span { animation: blink 1.4s infinite; }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 2px; }
+        .status-online {
+            display: inline-block; width: 8px; height: 8px;
+            background-color: #10B981; border-radius: 50%; margin-right: 6px;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid rgba(99, 102, 241, 0.2);
+            border-top-color: #6366f1;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900">
+    <div id="app" class="h-screen w-screen overflow-hidden">
+
+        <!-- ============ NAME SCREEN ============ -->
+        <div id="name-screen" class="hidden h-full w-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 dark:from-gray-900 dark:to-gray-800 p-4">
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-md">
+                <div class="p-6">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto mb-4 flex items-center justify-center">
+                            <i class="fas fa-comments text-white text-2xl"></i>
+                        </div>
+                        <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100">ChatApp</h1>
+                        <p class="text-gray-600 dark:text-gray-400 mt-1 text-sm">আপনার নাম দিন</p>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-2">নাম</label>
+                        <input type="text" id="name-input" maxlength="20"
+                               class="w-full px-4 py-3 text-base border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:focus:ring-blue-900 transition"
+                               placeholder="আপনার নাম লিখুন"
+                               autocomplete="off">
+                    </div>
+                    <button onclick="submitName()"
+                            class="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:shadow-lg transition duration-200 active:opacity-90 touch-button">
+                        চ্যাট শুরু করুন
+                    </button>
+                    <p class="text-center text-xs text-gray-500 dark:text-gray-400 mt-4">
+                        <i class="fas fa-shield-alt"></i> আপনার পরিচয় গোপন থাকবে
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ============ SEARCHING SCREEN ============ -->
+        <div id="searching-screen" class="hidden h-full w-full flex flex-col items-center justify-center p-6 text-center bg-gray-50 dark:bg-gray-900">
+            <div class="w-20 h-20 mb-6 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg animate-pulse">
+                <i class="fas fa-comments text-white text-3xl"></i>
+            </div>
+            <h1 class="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-2">র‍্যান্ডম চ্যাট</h1>
+            <p class="text-gray-600 dark:text-gray-400 mb-1">আপনি: <span id="my-name-display" class="font-semibold"></span></p>
+            <p class="text-sm text-gray-500 dark:text-gray-500 mb-8">অপরিচিত কারো সাথে যুক্ত হচ্ছেন...</p>
+
+            <div class="flex flex-col items-center gap-4">
+                <div class="spinner"></div>
+                <span class="text-gray-600 dark:text-gray-400 font-medium">কাউকে খোঁজা হচ্ছে...</span>
+            </div>
+
+            <button onclick="changeName()" class="mt-8 text-xs text-gray-500 dark:text-gray-400 underline">
+                নাম পরিবর্তন করুন
+            </button>
+        </div>
+
+        <!-- ============ CHAT SCREEN ============ -->
+        <div id="chat-screen" class="hidden h-full w-full flex flex-col bg-gray-50 dark:bg-gray-900">
+
+            <!-- Header -->
+            <div class="p-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shrink-0">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center min-w-0 flex-1">
+                        <div id="partner-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3 shrink-0">
+                            ?
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <h3 id="partner-name" class="font-semibold text-gray-800 dark:text-gray-100 truncate">অপরিচিত</h3>
+                            <p class="text-sm text-gray-500 dark:text-gray-400 flex items-center">
+                                <span class="status-online"></span>
+                                <span>সংযুক্ত</span>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-1 shrink-0">
+                        <button onclick="reportUser()" class="text-gray-500 dark:text-gray-400 hover:text-yellow-600 dark:hover:text-yellow-400 p-2 touch-button" title="রিপোর্ট">
+                            <i class="fas fa-flag"></i>
+                        </button>
+                        <button onclick="blockUser()" class="text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 p-2 touch-button" title="ব্লক">
+                            <i class="fas fa-ban"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Messages Area -->
+            <div id="messages-container" class="flex-1 overflow-y-auto custom-scrollbar p-4 bg-gray-50 dark:bg-gray-900">
+                <div id="messages" class="space-y-3"></div>
+                <div id="typing-indicator" class="hidden mt-2">
+                    <div class="flex items-center text-sm text-gray-500 dark:text-gray-400">
+                        <span class="typing-indicator">
+                            <span class="inline-block w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full mr-1"></span>
+                            <span class="inline-block w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full mr-1"></span>
+                            <span class="inline-block w-2 h-2 bg-gray-400 dark:bg-gray-500 rounded-full"></span>
+                        </span>
+                        <span class="ml-2"><span id="typing-name">সে</span> টাইপিং করছে...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input + Skip -->
+            <div class="p-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shrink-0">
+                <!-- Message Input Row -->
+                <div class="flex items-center space-x-2 mb-2">
+                    <input type="text" id="message-input"
+                           class="flex-1 px-4 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded-lg focus:outline-none focus:border-blue-500 text-base"
+                           placeholder="বার্তা লিখুন..." autocomplete="off">
+                    <button onclick="sendMessage()"
+                            class="bg-blue-500 text-white px-4 py-3 rounded-lg hover:bg-blue-600 transition duration-200 active:opacity-90 touch-button"
+                            id="send-btn">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+                <!-- Skip Button -->
+                <button onclick="skip()"
+                        class="w-full bg-gradient-to-r from-red-500 to-orange-500 hover:from-red-600 hover:to-orange-600 text-white py-3 rounded-lg font-semibold transition duration-200 active:opacity-90 touch-button flex items-center justify-center gap-2">
+                    <i class="fas fa-forward"></i>
+                    <span>নতুন মানুষের সাথে ম্যাচ করুন (Skip)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== Firebase Config ====================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbBij55bCIeIMEXTXSoPc7cA-cU6vN658",
+            authDomain: "chatapp-654cb.firebaseapp.com",
+            databaseURL: "https://chatapp-654cb-default-rtdb.firebaseio.com",
+            projectId: "chatapp-654cb",
+            storageBucket: "chatapp-654cb.firebasestorage.app",
+            messagingSenderId: "711426327447",
+            appId: "1:711426327447:web:77fb84ed1014d6c375fad2"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+
+        // ==================== State ====================
+        let myUid = null;
+        let myName = null;
+        let partnerName = 'অপরিচিত';
+        let currentRoomId = null;
+        let currentPartnerId = null;
+        let inChat = false;
+        let skipping = false;
+        let blockedUsers = new Set();
+        let messageListener = null;
+        let presenceListener = null;
+        let typingListener = null;
+        let typingTimeout = null;
+        let listenersAttached = false;
+
+        // ==================== Mobile Dark Mode ====================
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+                        || window.innerWidth < 768;
+        if (isMobile || window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            document.documentElement.classList.add('dark');
+        }
+
+        // ==================== Mobile Fixes ====================
+        document.addEventListener('touchstart', function(e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                e.target.style.fontSize = '16px';
+            }
+        }, { passive: true });
+
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', function(e) {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) e.preventDefault();
+            lastTouchEnd = now;
+        }, false);
+
+        // ==================== Helpers ====================
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        function scrollToBottom() {
+            const c = document.getElementById('messages-container');
+            setTimeout(() => { c.scrollTop = c.scrollHeight; }, 50);
+        }
+        function showScreen(id) {
+            ['name-screen', 'searching-screen', 'chat-screen'].forEach(s => {
+                document.getElementById(s).classList.toggle('hidden', s !== id);
+            });
+        }
+
+        // ==================== Name Flow ====================
+        function submitName() {
+            const input = document.getElementById('name-input');
+            const name = input.value.trim();
+            if (!name) { alert('নাম দিন'); return; }
+            if (name.length < 2) { alert('ন্যূনতম ২ অক্ষর'); return; }
+            myName = name;
+            localStorage.setItem('randchat_name', name);
+            startWithName();
+        }
+
+        async function changeName() {
+            if (myUid) {
+                await database.ref('queue/' + myUid).remove();
+                await database.ref('match/' + myUid).remove();
+            }
+            inChat = false;
+            document.getElementById('name-input').value = myName || '';
+            showScreen('name-screen');
+        }
+
+        async function startWithName() {
+            if (!myUid) return;
+            try {
+                await database.ref('users/' + myUid + '/name').set(myName);
+            } catch (e) { console.error(e); }
+            document.getElementById('my-name-display').textContent = myName;
+            showScreen('searching-screen');
+            await joinQueue();
+        }
+
+        // ==================== Init / Guest Connect ====================
+        async function init() {
+            // Auto-connect as guest (anonymous auth)
+            try {
+                const cred = await auth.signInAnonymously();
+                myUid = cred.user.uid;
+            } catch (error) {
+                console.warn('Anonymous auth failed, using local ID:', error);
+                myUid = localStorage.getItem('randchat_uid');
+                if (!myUid) {
+                    myUid = 'guest_' + Math.random().toString(36).substr(2, 10);
+                    localStorage.setItem('randchat_uid', myUid);
+                }
+            }
+
+            // Load blocked list
+            try {
+                const snap = await database.ref('blocked/' + myUid).once('value');
+                if (snap.exists()) Object.keys(snap.val()).forEach(uid => blockedUsers.add(uid));
+            } catch (e) { console.error(e); }
+
+            // Attach match & queue listeners (once)
+            if (!listenersAttached) {
+                listenersAttached = true;
+
+                database.ref('match/' + myUid).on('value', (snap) => {
+                    const data = snap.val();
+                    if (!data || !data.roomId) return;
+                    if (inChat || skipping) return;
+                    if (currentRoomId === data.roomId) return;
+                    joinRoom(data.roomId);
+                });
+
+                database.ref('queue').on('value', () => {
+                    if (inChat || skipping || !myUid) return;
+                    tryMatching();
+                });
+
+                // Disconnect cleanup
+                database.ref('.info/connected').on('value', (snap) => {
+                    if (snap.val() === true && myUid) {
+                        database.ref('queue/' + myUid).onDisconnect().remove();
+                        database.ref('match/' + myUid).onDisconnect().remove();
+                        if (currentRoomId) {
+                            database.ref('rooms/' + currentRoomId + '/users/' + myUid).onDisconnect().remove();
+                        }
+                    }
+                });
+            }
+
+            // Check saved name
+            myName = localStorage.getItem('randchat_name');
+            if (myName) {
+                document.getElementById('my-name-display').textContent = myName;
+                try {
+                    await database.ref('users/' + myUid + '/name').set(myName);
+                } catch (e) {}
+                showScreen('searching-screen');
+                await joinQueue();
+            } else {
+                showScreen('name-screen');
+                setTimeout(() => document.getElementById('name-input').focus(), 100);
+            }
+        }
+
+        // ==================== Random Matching (Queue) ====================
+        async function joinQueue() {
+            if (!myUid) return;
+            await database.ref('queue/' + myUid).set({ timestamp: Date.now() });
+            await database.ref('queue/' + myUid).onDisconnect().remove();
+            await tryMatching();
+        }
+
+        async function tryMatching() {
+            if (inChat || skipping || !myUid) return;
+
+            try {
+                const result = await database.ref('queue').transaction((queue) => {
+                    if (!queue) return queue;
+                    if (!queue[myUid]) return;          // not in queue
+                    if (queue[myUid].claimed) return;   // already claimed
+
+                    for (const uid in queue) {
+                        if (uid === myUid) continue;
+                        if (queue[uid].claimed) continue;
+                        if (blockedUsers.has(uid)) continue;
+
+                        // Atomic claim
+                        queue[myUid].claimed = uid;
+                        queue[uid].claimed = myUid;
+                        return queue;
+                    }
+                    return; // no match yet
+                });
+
+                const queue = result.snapshot.val();
+                if (queue && queue[myUid] && queue[myUid].claimed) {
+                    const partnerId = queue[myUid].claimed;
+                    const roomId = [myUid, partnerId].sort().join('_');
+                    await database.ref('match/' + myUid).set({ roomId });
+                    await database.ref('match/' + partnerId).set({ roomId });
+                }
+            } catch (e) {
+                console.error('Match error:', e);
+            }
+        }
+
+        // ==================== Join Room ====================
+        async function joinRoom(roomId) {
+            if (inChat && currentRoomId === roomId) return;
+            cleanupChat();
+
+            currentRoomId = roomId;
+            const parts = roomId.split('_');
+            currentPartnerId = parts[0] === myUid ? parts[1] : parts[0];
+            inChat = true;
+
+            // Remove from queue
+            await database.ref('queue/' + myUid).remove();
+
+            // Fetch partner name
+            try {
+                const nameSnap = await database.ref('users/' + currentPartnerId + '/name').once('value');
+                partnerName = nameSnap.val() || 'অপরিচিত';
+            } catch (e) { partnerName = 'অপরিচিত'; }
+
+            // Presence
+            const roomRef = database.ref('rooms/' + roomId);
+            await roomRef.child('users/' + myUid).set(true);
+            await roomRef.child('users/' + myUid).onDisconnect().remove();
+
+            // UI
+            showScreen('chat-screen');
+            document.getElementById('messages').innerHTML = '';
+            document.getElementById('typing-indicator').classList.add('hidden');
+            document.getElementById('message-input').value = '';
+            document.getElementById('partner-name').textContent = partnerName;
+            document.getElementById('partner-avatar').textContent = partnerName.charAt(0).toUpperCase();
+            document.getElementById('typing-name').textContent = partnerName;
+            document.getElementById('message-input').focus();
+
+            // Messages listener
+            messageListener = database.ref('messages/' + roomId).limitToLast(100);
+            messageListener.on('child_added', (snap) => displayMessage(snap.val()));
+
+            // Partner presence
+            presenceListener = roomRef.child('users/' + currentPartnerId);
+            presenceListener.on('value', (snap) => {
+                if (!snap.exists() && inChat && !skipping) handlePartnerLeft();
+            });
+
+            // Typing indicator
+            typingListener = database.ref('typing/' + roomId + '/' + currentPartnerId);
+            typingListener.on('value', (snap) => {
+                const typing = snap.val();
+                document.getElementById('typing-indicator').classList.toggle('hidden', !typing);
+                if (typing) scrollToBottom();
+            });
+
+            // Typing detection
+            const input = document.getElementById('message-input');
+            input.oninput = () => {
+                database.ref('typing/' + roomId + '/' + myUid).set(true);
+                if (typingTimeout) clearTimeout(typingTimeout);
+                typingTimeout = setTimeout(() => {
+                    database.ref('typing/' + roomId + '/' + myUid).set(false);
+                }, 2000);
+            };
+        }
+
+        function cleanupChat() {
+            if (messageListener) { messageListener.off(); messageListener = null; }
+            if (presenceListener) { presenceListener.off(); presenceListener = null; }
+            if (typingListener) { typingListener.off(); typingListener = null; }
+            if (typingTimeout) { clearTimeout(typingTimeout); typingTimeout = null; }
+        }
+
+        // ==================== Messages ====================
+        function displayMessage(msg) {
+            const container = document.getElementById('messages');
+            const isOwn = msg.sender === myUid;
+            const time = new Date(msg.timestamp).toLocaleTimeString('bn-BD', {
+                hour: '2-digit', minute: '2-digit'
+            });
+
+            const el = document.createElement('div');
+            if (msg.system) {
+                el.className = 'chat-bubble text-center my-3';
+                el.innerHTML = `<span class="text-xs text-gray-500 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 px-3 py-1 rounded-full">${escapeHtml(msg.text)}</span>`;
+            } else {
+                el.className = `chat-bubble flex ${isOwn ? 'justify-end' : 'justify-start'} mb-3`;
+                el.innerHTML = `
+                    <div class="max-w-[80%] px-4 py-2.5 rounded-2xl shadow-sm ${isOwn
+                        ? 'bg-blue-500 text-white rounded-br-none'
+                        : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-bl-none'}">
+                        <p class="text-[11px] font-semibold mb-0.5 ${isOwn ? 'text-blue-100' : 'text-blue-500 dark:text-blue-400'}">${escapeHtml(isOwn ? myName : partnerName)}</p>
+                        <p class="break-words text-sm">${escapeHtml(msg.text)}</p>
+                        <p class="text-[10px] mt-1 text-right ${isOwn ? 'text-blue-100' : 'text-gray-400 dark:text-gray-500'}">${time}</p>
+                    </div>`;
+            }
+            container.appendChild(el);
+            scrollToBottom();
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            if (!text || !currentRoomId || !inChat) return;
+
+            input.value = '';
+            await database.ref('messages/' + currentRoomId).push({
+                sender: myUid,
+                text: text,
+                timestamp: Date.now()
+            });
+            await database.ref('typing/' + currentRoomId + '/' + myUid).set(false);
+            input.focus();
+        }
+
+        // ==================== Skip ====================
+        async function skip() {
+            if (!inChat || skipping) return;
+            skipping = true;
+            cleanupChat();
+
+            if (currentRoomId) {
+                await database.ref('rooms/' + currentRoomId + '/users/' + myUid).remove();
+            }
+            await database.ref('match/' + myUid).remove();
+            await database.ref('queue/' + myUid).remove();
+
+            currentRoomId = null;
+            currentPartnerId = null;
+            inChat = false;
+
+            showScreen('searching-screen');
+            document.getElementById('my-name-display').textContent = myName;
+            document.getElementById('typing-indicator').classList.add('hidden');
+
+            // Brief pause for any in-flight match notification
+            await new Promise(r => setTimeout(r, 150));
+            skipping = false;
+
+            if (!inChat) await joinQueue();
+        }
+
+        // ==================== Partner Left ====================
+        function handlePartnerLeft() {
+            if (!inChat) return;
+            inChat = false;
+            cleanupChat();
+
+            const c = document.getElementById('messages');
+            const el = document.createElement('div');
+            el.className = 'chat-bubble text-center my-3';
+            el.innerHTML = `<span class="text-xs text-gray-500 dark:text-gray-400 bg-gray-200 dark:bg-gray-700 px-3 py-1 rounded-full">${escapeHtml(partnerName)} চলে গেছে — নতুন ম্যাচ খোঁজা হচ্ছে...</span>`;
+            c.appendChild(el);
+            scrollToBottom();
+
+            setTimeout(() => skip(), 1500);
+        }
+
+        // ==================== Report & Block ====================
+        async function reportUser() {
+            if (!currentPartnerId) return;
+            if (!confirm(`${partnerName}-কে রিপোর্ট করবেন?`)) return;
+            await database.ref('reports').push({
+                reporter: myUid,
+                reported: currentPartnerId,
+                reportedName: partnerName,
+                timestamp: Date.now()
+            });
+            alert('রিপোর্ট করা হয়েছে। ধন্যবাদ।');
+        }
+
+        async function blockUser() {
+            if (!currentPartnerId) return;
+            if (!confirm(`${partnerName}-কে ব্লক করবেন? তাকে আর কখনো ম্যাচ করা হবে না।`)) return;
+            await database.ref('blocked/' + myUid + '/' + currentPartnerId).set(true);
+            blockedUsers.add(currentPartnerId);
+            alert('ব্লক করা হয়েছে।');
+            await skip();
+        }
+
+        // ==================== Cleanup on close ====================
+        window.addEventListener('beforeunload', () => {
+            if (myUid) {
+                database.ref('queue/' + myUid).remove();
+                database.ref('match/' + myUid).remove();
+                if (currentRoomId) database.ref('rooms/' + currentRoomId + '/users/' + myUid).remove();
+            }
+        });
+
+        // ==================== Event Bindings ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            const msgInput = document.getElementById('message-input');
+            msgInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+
+            const nameInput = document.getElementById('name-input');
+            nameInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    submitName();
+                }
+            });
+
+            init();
+        });
+    </script>
+</body>
+</html>
